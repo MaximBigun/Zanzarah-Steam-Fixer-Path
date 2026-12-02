@@ -8,7 +8,7 @@
 
 # ZanZarah Display Fixer + Language Patch
 
-Патч для Steam-версии **ZanZarah: The Hidden Portal**.
+Патч для Steam-версии **ZanZarah: The Hidden Portal**.\n\nУстановщик одним запуском устанавливает Display Fixer, все языковые файлы и проверенный Alt+Tab-фикс Steam-версии. Фикс меняет семь байт по RVA `0x34EF` в `zanthp.exe`; оригинал сохраняется в `zms_backup\\zanthp_alt_tab_original.exe`.
 
 Он исправляет проблемы отображения на современных системах, добавляет разрешение **1920×1080**, исправляет положение элементов HUD для формата 16:9 и добавляет шесть языков: English, Русский, Українська, Čeština, Polski и Français.
 
