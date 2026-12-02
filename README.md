@@ -1,3 +1,21 @@
+# UPDATE 02.12.26! Исправлен вылет из игры при ее сворачивании! 
+
+Теперь один install.bat устанавливает:
+- локализацию English/Russian/Ukrainian/Czech/Polish/French;
+- Display Fixer и dgVoodoo-компоненты;
+- совместимый binkw32.dll;
+- форумный Alt+Tab-фикс в zanthp.exe.
+
+# UPDATE 02.12.26! Fixed the crash that occurred when minimizing the game!
+
+Now, a single install.bat installs:
+- English, Russian, Ukrainian, Czech, Polish, and French localizations;
+- Display Fixer and dgVoodoo components;
+- a compatible binkw32.dll;
+- the Alt+Tab fix from the forum, applied to zanthp.exe.
+
+
+
 # Переводы взяты: 
 - en - оригинальный перевод игры 
 - ru - перевод от руссобит
