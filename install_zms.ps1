@@ -12,11 +12,43 @@ $gameroot = $gameroot.TrimEnd('\','/')
 $cleanExeHash = "1e90cb72ab83c88c74bf3488d9c9e56dd9fd18abf6e66c4fe98f375b9f6e2cdc"
 $languageExeHash = "079146303da352df5b83e846c8acb44e0a4f481990027c717345da3949389c0e"
 $displayFixerExeHash = "285756c3745dd1f801819b7ff9f92dafbfea96438f0759d903e5d925f82e3000"
+$altTabFixExeHash = "8eb4d1448a5f87e3f3ebee9442ad2e3eeca89e3d2f9b432f990f870b4a4d7a0b4"
 $cleanPakHash = "c1ce0ab5fbaf0e4ef9e03461070865314743689531e959083f6460b938334432"
 $ruPakHash = "4f348acfa91e87f99cb73945eb841b2e0040bc46340f4ccc7370d77fcb18ea44"
 
 function hash([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower() }
 function log([string]$text) { Write-Host "[zms] $text" }
+function applyAltTabFix([string]$path,[string]$backupPath) {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $rva = 0x34EF
+    $pe = [BitConverter]::ToInt32($bytes,0x3C)
+    if ([Text.Encoding]::ASCII.GetString($bytes,$pe,4) -ne "PE`0`0") { throw "invalid PE header: $path" }
+    $sections = [BitConverter]::ToUInt16($bytes,$pe+6)
+    $optSize = [BitConverter]::ToUInt16($bytes,$pe+20)
+    $sec = $pe + 24 + $optSize
+    $fileOffset = $null
+    for ($i=0; $i -lt $sections; $i++) {
+        $o = $sec + 40*$i
+        $va = [BitConverter]::ToUInt32($bytes,$o+12)
+        $vs = [BitConverter]::ToUInt32($bytes,$o+8)
+        $rawSize = [BitConverter]::ToUInt32($bytes,$o+16)
+        $rawPtr = [BitConverter]::ToUInt32($bytes,$o+20)
+        $span = [Math]::Max($vs,$rawSize)
+        if ($rva -ge $va -and $rva -lt ($va+$span)) { $fileOffset = [int]($rawPtr + ($rva-$va)); break }
+    }
+    if ($null -eq $fileOffset) { throw "RVA 0x34EF is outside PE sections" }
+    $original = [byte[]](0xC6,0x05,0x20,0xF4,0x5E,0x00,0x01)
+    $patched = [byte[]](0xC6,0x05,0x21,0xF4,0x5E,0x00,0x00)
+    $isOriginal = $true; $isPatched = $true
+    for ($i=0; $i -lt 7; $i++) { if ($bytes[$fileOffset+$i] -ne $original[$i]) { $isOriginal=$false }; if ($bytes[$fileOffset+$i] -ne $patched[$i]) { $isPatched=$false } }
+    if ($isPatched) { log "Alt+Tab fix already present"; return }
+    if (!$isOriginal) { throw "unexpected bytes at zanthp RVA 0x34EF; refusing Alt+Tab patch" }
+    if (!(Test-Path -LiteralPath $backupPath -PathType Leaf)) { Copy-Item -LiteralPath $path -Destination $backupPath -Force }
+    [Array]::Copy($patched,0,$bytes,$fileOffset,7)
+    [IO.File]::WriteAllBytes($path,$bytes)
+    if ((hash $path) -ne $altTabFixExeHash) { throw "Alt+Tab patch hash verification failed" }
+    log "Alt+Tab fix applied at RVA 0x34EF"
+}
 
 $scriptdir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $systemdir = Join-Path $gameroot "system"
@@ -43,7 +75,7 @@ foreach ($required in @($exe, $pak, $payloadexe, $payloaddll, $builder, $compatb
 }
 
 $exeHash = hash $exe
-if ($exeHash -notin @($cleanExeHash, $languageExeHash, $displayFixerExeHash)) { throw "unsupported zanthp.exe sha256: $exeHash" }
+if ($exeHash -notin @($cleanExeHash, $languageExeHash, $displayFixerExeHash, $altTabFixExeHash)) { throw "unsupported zanthp.exe sha256: $exeHash" }
 if ((hash $payloadexe) -ne $languageExeHash) { throw "corrupt language-enabled zanthp.exe" }
 
 New-Item -ItemType Directory -Force -Path $localizationdir,$pakdir,$backupdir | Out-Null
@@ -134,6 +166,7 @@ if (!(Test-Path -LiteralPath $overlay -PathType Container)) { throw "russian ove
 Copy-Item -LiteralPath (Join-Path $scriptdir "localization\zms_apply_language.ps1") -Destination $localizationdir -Force
 Copy-Item -LiteralPath $payloaddll -Destination (Join-Path $systemdir "zms_language_exp41.dll") -Force
 Copy-Item -LiteralPath $payloadexe -Destination $exe -Force
+applyAltTabFix $exe (Join-Path $backupdir "zanthp_alt_tab_original.exe")
 
 Copy-Item -Path (Join-Path $localizationdir "en\*.fbs") -Destination $datadir -Force
 Copy-Item -LiteralPath $enPak -Destination $pak -Force
@@ -142,5 +175,6 @@ Set-Content -LiteralPath (Join-Path $localizationdir "zms_language.ini") -Encodi
 Write-Host ""
 log "installed successfully; active language: english"
 Write-Host "Start with Steam, open Settings, select English, Russian, Ukrainian, Czech, Polish, or French, and press Apply."
+
 
 
