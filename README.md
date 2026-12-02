@@ -6,6 +6,8 @@
 - совместимый binkw32.dll;
 - форумный Alt+Tab-фикс в zanthp.exe.
 
+Благодаря стараниям человека с аккаунтом https://steamcommunity.com/profiles/76561199100738557 , получилось починить один из самых противных багов связанных со сворачиванием игры!
+
 # UPDATE 02.12.26! Fixed the crash that occurred when minimizing the game!
 
 Now, a single install.bat installs:
@@ -14,6 +16,7 @@ Now, a single install.bat installs:
 - a compatible binkw32.dll;
 - the Alt+Tab fix from the forum, applied to zanthp.exe.
 
+Thanks to the efforts of this Steam user https://steamcommunity.com/profiles/76561199100738557, one of the most annoying bugs related to minimizing the game has been fixed!
 
 
 # Переводы взяты: 
