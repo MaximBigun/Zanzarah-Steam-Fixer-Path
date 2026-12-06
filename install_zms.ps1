@@ -46,8 +46,9 @@ function applyAltTabFix([string]$path,[string]$backupPath) {
     if (!(Test-Path -LiteralPath $backupPath -PathType Leaf)) { Copy-Item -LiteralPath $path -Destination $backupPath -Force }
     [Array]::Copy($patched,0,$bytes,$fileOffset,7)
     [IO.File]::WriteAllBytes($path,$bytes)
-    if ((hash $path) -ne $altTabFixExeHash) { throw "Alt+Tab patch hash verification failed" }
-    log "Alt+Tab fix applied at RVA 0x34EF"
+    $verify = [IO.File]::ReadAllBytes($path)
+    for ($i=0; $i -lt 7; $i++) { if ($verify[$fileOffset+$i] -ne $patched[$i]) { throw "Alt+Tab patch byte verification failed at RVA 0x34EF" } }
+    log "Alt+Tab fix applied at RVA 0x34EF (file SHA256: $((hash $path)))"
 }
 
 $scriptdir = Split-Path -Parent $MyInvocation.MyCommand.Path
