@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$basepak,[string]$overlaydir,[string]$output)
+﻿param([Parameter(Mandatory=$true)][string]$basepak,[string]$overlaydir,[string]$output)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 if(!$overlaydir){$overlaydir=Join-Path $root 'localization\overlay_ru'}

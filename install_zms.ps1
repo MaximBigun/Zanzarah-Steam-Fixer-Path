@@ -1,4 +1,4 @@
-param([string]$gameroot = "")
+﻿param([string]$gameroot = "")
 
 $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($gameroot) -or !(Test-Path -LiteralPath $gameroot)) {
@@ -12,43 +12,28 @@ $gameroot = $gameroot.TrimEnd('\','/')
 $cleanExeHash = "1e90cb72ab83c88c74bf3488d9c9e56dd9fd18abf6e66c4fe98f375b9f6e2cdc"
 $languageExeHash = "079146303da352df5b83e846c8acb44e0a4f481990027c717345da3949389c0e"
 $displayFixerExeHash = "285756c3745dd1f801819b7ff9f92dafbfea96438f0759d903e5d925f82e3000"
-$altTabFixExeHash = "8eb4d1448a5f87e3f3ebee9442ad2e3eeca89e3d2f9b432f990f870b4a4d7a0b4"
 $cleanPakHash = "c1ce0ab5fbaf0e4ef9e03461070865314743689531e959083f6460b938334432"
 $ruPakHash = "4f348acfa91e87f99cb73945eb841b2e0040bc46340f4ccc7370d77fcb18ea44"
 
 function hash([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower() }
 function log([string]$text) { Write-Host "[zms] $text" }
-function applyAltTabFix([string]$path,[string]$backupPath) {
-    $bytes = [IO.File]::ReadAllBytes($path)
-    $rva = 0x34EF
-    $pe = [BitConverter]::ToInt32($bytes,0x3C)
-    if ([Text.Encoding]::ASCII.GetString($bytes,$pe,4) -ne "PE`0`0") { throw "invalid PE header: $path" }
-    $sections = [BitConverter]::ToUInt16($bytes,$pe+6)
-    $optSize = [BitConverter]::ToUInt16($bytes,$pe+20)
-    $sec = $pe + 24 + $optSize
-    $fileOffset = $null
-    for ($i=0; $i -lt $sections; $i++) {
-        $o = $sec + 40*$i
-        $va = [BitConverter]::ToUInt32($bytes,$o+12)
-        $vs = [BitConverter]::ToUInt32($bytes,$o+8)
-        $rawSize = [BitConverter]::ToUInt32($bytes,$o+16)
-        $rawPtr = [BitConverter]::ToUInt32($bytes,$o+20)
-        $span = [Math]::Max($vs,$rawSize)
-        if ($rva -ge $va -and $rva -lt ($va+$span)) { $fileOffset = [int]($rawPtr + ($rva-$va)); break }
-    }
-    if ($null -eq $fileOffset) { throw "RVA 0x34EF is outside PE sections" }
+function applyAltTabFix([string]$path) {
+    $offset = 0x34EF
     $original = [byte[]](0xC6,0x05,0x20,0xF4,0x5E,0x00,0x01)
     $patched = [byte[]](0xC6,0x05,0x21,0xF4,0x5E,0x00,0x00)
-    $isOriginal = $true; $isPatched = $true
-    for ($i=0; $i -lt 7; $i++) { if ($bytes[$fileOffset+$i] -ne $original[$i]) { $isOriginal=$false }; if ($bytes[$fileOffset+$i] -ne $patched[$i]) { $isPatched=$false } }
-    if ($isPatched) { log "Alt+Tab fix already present"; return }
-    if (!$isOriginal) { throw "unexpected bytes at zanthp RVA 0x34EF; refusing Alt+Tab patch" }
-    if (!(Test-Path -LiteralPath $backupPath -PathType Leaf)) { Copy-Item -LiteralPath $path -Destination $backupPath -Force }
-    [Array]::Copy($patched,0,$bytes,$fileOffset,7)
-    [IO.File]::WriteAllBytes($path,$bytes)
-    $verify = [IO.File]::ReadAllBytes($path)
-    for ($i=0; $i -lt 7; $i++) { if ($verify[$fileOffset+$i] -ne $patched[$i]) { throw "Alt+Tab patch byte verification failed at RVA 0x34EF" } }
-    log "Alt+Tab fix applied at RVA 0x34EF (file SHA256: $((hash $path)))"
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt ($offset + $original.Length)) { throw "zanthp.exe is too small for Alt+Tab patch" }
+    $matchesOriginal = $true
+    $matchesPatched = $true
+    for ($i = 0; $i -lt $original.Length; $i++) {
+        if ($bytes[$offset + $i] -ne $original[$i]) { $matchesOriginal = $false }
+        if ($bytes[$offset + $i] -ne $patched[$i]) { $matchesPatched = $false }
+    }
+    if ($matchesPatched) { log "Alt+Tab patch already applied"; return }
+    if (!$matchesOriginal) { throw "unexpected bytes at RVA 0x34EF; Alt+Tab patch was not applied" }
+    for ($i = 0; $i -lt $patched.Length; $i++) { $bytes[$offset + $i] = $patched[$i] }
+    [IO.File]::WriteAllBytes($path, $bytes)
+    log "Alt+Tab patch applied at RVA 0x34EF"
 }
 
 $scriptdir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -63,6 +48,8 @@ $pak = Join-Path $resourcesdir "data_0.pak"
 $payloadexe = Join-Path $scriptdir "zanthp_language.exe"
 $payloaddll = Join-Path $scriptdir "zms_language_exp41.dll"
 $compatbink = Join-Path $scriptdir "binkw32_compat.dll"
+$ddrawcompat = Join-Path $scriptdir "ddrawcompat\ddraw.dll"
+$ddrawcompatIni = Join-Path $scriptdir "ddrawcompat\DDrawCompat.ini"
 $displaydir = Join-Path $scriptdir "display_fixer"
 $builder = Join-Path $scriptdir "build_overlay_pak.ps1"
 $existingCleanExe = Join-Path $systemdir "zanthp_zms_original.exe"
@@ -71,12 +58,12 @@ Write-Host ""
 Write-Host "zanzarah patch - display fixer + english + russian + ukrainian + czech + polish + french"
 Write-Host ""
 
-foreach ($required in @($exe, $pak, $payloadexe, $payloaddll, $builder, $compatbink, (Join-Path $displaydir "D3D8.dll"), (Join-Path $displaydir "D3DImm.dll"), (Join-Path $displaydir "DDraw.dll"), (Join-Path $displaydir "dgVoodooCpl.exe"))) {
+foreach ($required in @($exe, $pak, $payloadexe, $payloaddll, $builder, $compatbink, $ddrawcompat, $ddrawcompatIni)) {
     if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "required file not found: $required" }
 }
 
 $exeHash = hash $exe
-if ($exeHash -notin @($cleanExeHash, $languageExeHash, $displayFixerExeHash, $altTabFixExeHash)) { throw "unsupported zanthp.exe sha256: $exeHash" }
+if ($exeHash -notin @($cleanExeHash, $languageExeHash, $displayFixerExeHash)) { throw "unsupported zanthp.exe sha256: $exeHash" }
 if ((hash $payloadexe) -ne $languageExeHash) { throw "corrupt language-enabled zanthp.exe" }
 
 New-Item -ItemType Directory -Force -Path $localizationdir,$pakdir,$backupdir | Out-Null
@@ -90,8 +77,10 @@ foreach ($name in $displayFiles) {
     $target = Join-Path $systemdir $name
     $backup = Join-Path $backupdir ("original_" + $name)
     if (!(Test-Path -LiteralPath $backup -PathType Leaf) -and (Test-Path -LiteralPath $target -PathType Leaf)) { Copy-Item -LiteralPath $target -Destination $backup -Force }
-    Copy-Item -LiteralPath (Join-Path $displaydir $name) -Destination $target -Force
+    if ($name -ne "DDraw.dll") { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }
 }
+Copy-Item -LiteralPath $ddrawcompat -Destination (Join-Path $systemdir "DDraw.dll") -Force
+Copy-Item -LiteralPath $ddrawcompatIni -Destination (Join-Path $systemdir "DDrawCompat.ini") -Force
 
 $backupExe = Join-Path $backupdir "zanthp_clean.exe"
 if (!(Test-Path -LiteralPath $backupExe)) {
@@ -163,11 +152,16 @@ if (!(Test-Path -LiteralPath (Join-Path $frPayload "audio\SFX\VOICES\AMY") -Path
 }
 $overlay = Join-Path $scriptdir "localization\overlay_ru"
 if (!(Test-Path -LiteralPath $overlay -PathType Container)) { throw "russian overlay not found: $overlay" }
+Write-Host ""
+Write-Host "[zms] Установка продолжается. Консоль не зависла."
+Write-Host "[zms] Сборка русского PAK может занять около 1-2 минут, пожалуйста, подождите..."
+Write-Host "[zms] Installation is still running. The console has not frozen."
+Write-Host "[zms] Building the Russian PAK may take about 1-2 minutes. Please wait..."
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $builder -basepak $enPak -overlaydir $overlay -output (Join-Path $pakdir "ru.pak")
 Copy-Item -LiteralPath (Join-Path $scriptdir "localization\zms_apply_language.ps1") -Destination $localizationdir -Force
 Copy-Item -LiteralPath $payloaddll -Destination (Join-Path $systemdir "zms_language_exp41.dll") -Force
 Copy-Item -LiteralPath $payloadexe -Destination $exe -Force
-applyAltTabFix $exe (Join-Path $backupdir "zanthp_alt_tab_original.exe")
+applyAltTabFix $exe
 
 Copy-Item -Path (Join-Path $localizationdir "en\*.fbs") -Destination $datadir -Force
 Copy-Item -LiteralPath $enPak -Destination $pak -Force
@@ -176,6 +170,5 @@ Set-Content -LiteralPath (Join-Path $localizationdir "zms_language.ini") -Encodi
 Write-Host ""
 log "installed successfully; active language: english"
 Write-Host "Start with Steam, open Settings, select English, Russian, Ukrainian, Czech, Polish, or French, and press Apply."
-
 
 

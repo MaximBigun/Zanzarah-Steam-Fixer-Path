@@ -1,5 +1,5 @@
 @echo off
 cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install_zms.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0install_all.ps1" %*
 if errorlevel 1 pause
 

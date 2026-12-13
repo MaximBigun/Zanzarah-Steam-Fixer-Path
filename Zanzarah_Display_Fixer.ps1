@@ -1,3 +1,5 @@
+﻿param([string]$AutoPath = "")
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -197,6 +199,18 @@ function Patch-Exe([string]$path) {
     return @{
         Backup = $backup
         Version = $profile.Name
+    }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($AutoPath)) {
+    try {
+        $result = Patch-Exe $AutoPath
+        Write-Host "[display] patched $AutoPath ($($result.Version))"
+        exit 0
+    }
+    catch {
+        Write-Error $_.Exception.Message
+        exit 1
     }
 }
 
