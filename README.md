@@ -15,8 +15,6 @@
 
 ### DDrawCompat
 
-В этом тестовом архиве dgVoodoo не устанавливается. Используется DDrawCompat v0.7.2 — один `DDraw.dll`, совместимый с современными и старыми версиями Windows. Не добавляйте поверх него DLL от dgVoodoo.
-
 При первом запуске в стартовом меню игры обязательно выберите разрешение:
 
 `1920x1080x16`
@@ -52,8 +50,6 @@ This patch is for the Steam version of **ZanZarah: The Hidden Portal**. It fixes
 6. Launch the game. DDrawCompat is installed automatically as `System\DDraw.dll`.
 
 ### DDrawCompat
-
-This test archive does not install dgVoodoo. It uses DDrawCompat v0.7.2 as a single `DDraw.dll`. Do not mix it with dgVoodoo DLLs.
 
 On the first game launch, the Startup Menu must use:
 
